@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Calibrate cheap servo robot arms from a handful of ruler measurements, with Bayesian inference"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = ["numpy>=1.22"]
 keywords = ["robot-arm", "calibration", "bayesian-optimization", "inverse-kinematics", "arduino", "servo", "self-driving-lab"]
 

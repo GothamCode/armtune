@@ -71,7 +71,7 @@ What this says:
 
 ## Background
 
-This grew out of a student project: a low-cost arm for moving glassware in self-driving labs. Checking that arm's math showed its solver left out the length of the gripper, so it could not reach half of its own grid. That is why `armtune check` exists.
+This grew out of a student project: a low-cost arm for moving glassware in self-driving labs. Checking that arm's math showed its solver left out the length of the gripper, so it could not reach more than half of its own grid. That is why `armtune check` exists.
 
 Choosing measurements this way for robot calibration has been studied before, for example by [Das, Touma and Burdick (2024)](https://arxiv.org/abs/2409.10802). armtune is an independent, much simpler take aimed at hobby arms.
 
