@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .arm import Arm
+from .arm import Arm, Unreachable
 
 PARAMS = ("yaw", "shoulder", "elbow", "wrist", "sag")
 
@@ -86,8 +86,20 @@ class BayesCalibrator:
         self.theta, self.cov = th, np.linalg.inv(H)
 
     # ---- choosing ------------------------------------------------------
-    def _grid_jac(self) -> np.ndarray:
-        return self._jac(np.stack([self.command(self.arm.target(c)) for c in self.arm.grid]), self.theta)
+    def reachable(self) -> dict:
+        """Command for every cell the arm can still reach once its errors are corrected."""
+        out = {}
+        for c in self.arm.grid:
+            try:
+                out[c] = self.command(self.arm.target(c))
+            except Unreachable:
+                pass
+        if not out:
+            raise Unreachable("no grid cell can be reached with the current calibration")
+        return out
+
+    def _grid_jac(self, cells=None) -> np.ndarray:
+        return self._jac(np.stack(list((cells or self.reachable()).values())), self.theta)
 
     @staticmethod
     def _spread(J, cov) -> float:
@@ -99,7 +111,8 @@ class BayesCalibrator:
 
     def ask(self, axes=(0, 1)) -> str:
         """The most informative cell to measure next. axes: which of x, y, z you will measure."""
-        J, prec, best = self._grid_jac(), np.linalg.inv(self.cov), {}
-        for c, Jc in zip(self.arm.grid, J[:, list(axes)]):
+        cells = self.reachable()
+        J, prec, best = self._grid_jac(cells), np.linalg.inv(self.cov), {}
+        for c, Jc in zip(cells, J[:, list(axes)]):
             best[c] = self._spread(J, np.linalg.inv(prec + Jc.T @ Jc / self.noise**2))
         return min(best, key=best.get)

@@ -24,12 +24,13 @@ def _servo(arm, q):
 
 def check(a) -> int:
     arm, bad = _arm(a.arm), 0
+    solve = _load(arm, a.session).command if a.session else arm.ik
     print(f"{'cell':<6}{'pickup pitch':>14}{'raised pitch':>14}")
     for c in arm.grid:
         row = []
         for lift in (0.0, arm.clearance):
             try:
-                row.append(f"{arm.ik(arm.target(c, lift))[1:].sum():.0f} deg")
+                row.append(f"{solve(arm.target(c, lift))[1:].sum():.0f} deg")
             except Unreachable:
                 row.append("no reach")
                 bad += 1
@@ -93,6 +94,16 @@ def calibrate(a) -> int:
     if cal.records:
         write_header(arm, cal, a.out)
         print(f"Wrote {a.out}. Put it next to the firmware and upload.")
+        lost = []
+        for c in arm.grid:
+            for lift in (0.0, arm.clearance):
+                try:
+                    cal.command(arm.target(c, lift))
+                except Unreachable:
+                    lost.append(c)
+        if lost:
+            print(f"With the corrections, the arm can no longer fully reach {', '.join(sorted(set(lost)))}. The firmware will refuse them.\n"
+                  "Refit that servo horn closer to true, or lower the clearance.")
     return 0
 
 
@@ -125,6 +136,8 @@ def main(argv=None) -> int:
         if f is demo:
             q.add_argument("-n", type=int, default=8)
             q.add_argument("--seed", type=int, default=1)
+        if f is check:
+            q.add_argument("--session", help="include the corrections from a saved calibration")
         if f in (calibrate, export):
             q.add_argument("--session", default="session.json")
             q.add_argument("--out", default="calibration.h")

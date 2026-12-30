@@ -43,6 +43,13 @@ def test_commands_never_pass_a_servo_limit():
         assert sim.table_error(cal.command) < 6
 
 
+def test_cells_out_of_reach_are_skipped():
+    arm = Arm()
+    arm.grid["FAR"] = (0.0, 60.0)
+    cal = BayesCalibrator(arm)
+    assert "FAR" not in cal.reachable() and cal.ask() != "FAR" and cal.uncertainty() > 0
+
+
 def test_measuring_reduces_uncertainty():
     arm = Arm()
     cal = BayesCalibrator(arm)
