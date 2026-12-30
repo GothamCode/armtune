@@ -1,12 +1,27 @@
 # armtune
 
-**Cheap servo arms miss. armtune fixes most of that with a ruler and about eight measurements.**
+[![tests](https://github.com/GothamCode/armtune/actions/workflows/tests.yml/badge.svg)](https://github.com/GothamCode/armtune/actions/workflows/tests.yml)
 
-Hobby servos have no feedback you can read. Horns go on a few degrees off, the arm sags as it reaches out, and a glass ends up a centimetre or two from where you asked. armtune learns those errors from where the arm really lands, then writes the corrections into the Arduino firmware.
+**Make a cheap servo arm land where you tell it. All you need is a ruler and nine measurements.**
 
-![Average miss against placements measured](docs/benchmark.png)
+![The same simulated arm before and after calibration](docs/img/demo.gif)
 
-> **Status:** works in simulation. It has not been run on a physical arm yet. If you try it, [tell us what happened](../../issues/new?template=my-arm.md), good or bad.
+Hobby servos can't tell you where they really are. Horns go on a few degrees off, the arm sags as it reaches out, and a glass ends up a centimetre or two from where you asked. armtune works out those errors from where the arm actually lands, then writes the corrections into your Arduino firmware. No encoders, no camera, no motion capture.
+
+> **Status: simulation only.** It has not been run on a physical arm yet. Got one? [Your result, good or bad](../../issues/new?template=my-arm.md), is the most useful thing you could add.
+
+## Results
+
+Average miss at points that were **never measured**, over 120 simulated arms:
+
+| Measurements | 1 | 3 | 9 | 18 |
+|---|---|---|---|---|
+| Not calibrated | 14.5 mm | 14.5 | 14.5 | 14.5 |
+| Shift everything by the average miss | 7.2 | 5.1 | 4.3 | 4.2 |
+| Correct each cell separately | 7.2 | 4.1 | 2.4 | 2.2 |
+| **armtune** | **3.6** | **2.3** | **1.45** | **1.3** |
+
+It beats the best simple method on 86% of arms at nine measurements. It falls behind it when servos have large gain errors (8%). [The full report](docs/report.md) has the method, confidence intervals, stress tests and what didn't work.
 
 ## Try it without a robot
 
@@ -19,13 +34,13 @@ armtune demo
 
 ## Use it on your arm
 
-1. **Describe the arm.** Copy `examples/arm.json` and put in your own lengths in cm, servo directions and grid.
-2. **Check the layout.** `armtune check --arm arm.json` tells you which cells the arm can reach before you build around them.
+1. **Describe the arm.** Copy `examples/arm.json`. Put in your lengths (pivot to pivot, in cm), servo directions and grid.
+2. **Check the layout.** `armtune check --arm arm.json` shows which cells the arm can reach, before you build around them.
 3. **Upload the firmware** in `firmware/armtune_firmware` (Arduino Uno, PCA9685 servo board, 16x2 LCD, one button). Check the pulse limits for your servos first, and keep a hand on the power switch.
-4. **Calibrate.** `armtune calibrate --arm arm.json` gives you servo angles. Send them over serial (`S 90 45 60 80`), measure where the grip centre landed, type it in. Repeat about eight times. Progress is saved after each one.
+4. **Calibrate.** `armtune calibrate --arm arm.json` gives you servo angles. Send them over serial (`S 90 45 60 80`), measure where the grip centre landed, type it in. Progress is saved after each one.
 5. **Upload again** with the `calibration.h` it wrote.
 
-Or from Python:
+From Python:
 
 ```python
 from armtune import Arm, BayesCalibrator
@@ -39,40 +54,31 @@ cal.tell(q, (0.4, 18.6), cell)            # where it really landed, in cm
 
 ## How it works
 
-Five numbers describe the arm's errors: an offset for each of the four joints, and a sag that grows with reach. Each starts with a prior ("probably within a few degrees"). Every measurement updates all five at once through the arm's geometry, so one placement teaches it about the whole table. `ask()` picks the cell expected to reduce the remaining uncertainty most.
+Five numbers describe the arm's errors: an offset on each joint, and a sag that grows with reach. Each starts with a prior ("probably within a few degrees"). Every measurement updates all five through the arm's geometry, so one placement teaches it about the whole table.
 
-There is also `BayesOpt`, a small Gaussian process optimizer in plain numpy, for when all you have is a single score per attempt and no model of the arm.
+The prior does the heavy lifting. A ruler on the table can't tell most joint errors apart, and without a prior the same model does no better than not calibrating at all.
 
-## Benchmark
+The package also includes `BayesOpt`, a small Gaussian process optimizer in plain numpy, for when you only have one score per attempt and no model of the arm.
 
-Average miss in mm across the grid, over 40 simulated arms. The simulator includes errors the model does **not** know about: servo gain, wrong link lengths, servo steps, random play and ruler error. Reproduce it with `python benchmarks/run.py`.
+## The arm behind it
 
-| Placements | 4 | 8 | 16 | 32 | 48 |
-|---|---|---|---|---|---|
-| Not calibrated | 13.9 | 13.9 | 13.9 | 13.9 | 13.9 |
-| Random search, one score | 13.9 | 13.1 | 11.6 | 9.1 | 7.6 |
-| Bayesian optimization, one score | 13.7 | 12.9 | 11.5 | 5.5 | 4.3 |
-| **Bayesian calibration, random cells** | 2.3 | 1.7 | 1.5 | 1.3 | 1.2 |
-| **Bayesian calibration, chosen cells** | 2.1 | 1.8 | 1.6 | 1.5 | 1.4 |
+<p>
+<img src="docs/cad/arm-with-stub.png" width="49%" alt="CAD drawing of the arm with stub">
+<img src="docs/cad/servo-gear.png" width="49%" alt="CAD drawing of the servo gear">
+</p>
 
-What this says:
-
-- **Using the arm's geometry matters most.** Black-box optimization needs many times more placements and still ends up behind.
-- **Choosing cells cleverly does not help here.** On a grid this small, picking at random does just as well. `ask()` is a convenience, not an advantage.
-- The comparison is not equal in one way: the calibrator sees x and y for each placement, while the black-box methods see one average distance per four placements.
+armtune grew out of a student-built arm for moving glassware in self-driving labs. CAD by Jay Mital and Rushil Vyas: [all ten drawings](docs/cad/README.md). Checking that arm's math showed its solver left out the length of the gripper, so by its own numbers it could not reach more than half of its grid. That is why `armtune check` exists.
 
 ## Limits
 
 - Four joints (yaw, shoulder, elbow, wrist) and a rigid hand. Elbow-up poses only.
 - With x and y only, height is not checked. Type a third number to include it.
-- The corrections are fixed. They will not notice a loose screw or a heavier glass.
-- Offsets can trade off against each other, so read them as "what makes it land right", not as a diagnosis of each servo.
+- The corrections are fixed. They won't notice a loose screw or a heavier glass.
+- The learned offsets make the arm land right. They are not a diagnosis of each servo.
 - Not for people, food, or anything dangerous in the glass.
 
-## Background
+## Contributing
 
-This grew out of a student project: a low-cost arm for moving glassware in self-driving labs. Checking that arm's math showed its solver left out the length of the gripper, so it could not reach more than half of its own grid. That is why `armtune check` exists.
+There are [starter issues](../../issues), and real-arm results are especially welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Choosing measurements this way for robot calibration has been studied before, for example by [Das, Touma and Burdick (2024)](https://arxiv.org/abs/2409.10802). armtune is an independent, much simpler take aimed at hobby arms.
-
-MIT licensed. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The code is MIT licensed. The CAD drawings belong to their authors.

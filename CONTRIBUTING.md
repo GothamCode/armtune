@@ -7,6 +7,7 @@ To work on the code:
 ```
 pip install -e ".[dev]"
 pytest
+python benchmarks/study.py
 python benchmarks/run.py
 ```
 

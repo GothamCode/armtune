@@ -35,7 +35,7 @@ class SimArm:
         """One real attempt, measured with a ruler."""
         return self._land(q, self.rng.normal(0, self.play_sd, 4)) + self.rng.normal(0, self.ruler_sd, 3)
 
-    def table_error(self, command) -> float:
-        """Average x-y miss over the grid in mm, without random play. command(p) -> joint angles."""
-        p = [self.nominal.target(c) for c in self.nominal.grid]
+    def table_error(self, command, points=None) -> float:
+        """Average x-y miss in mm, without random play. command(p) -> joint angles. Default: the grid."""
+        p = [self.nominal.target(c) for c in self.nominal.grid] if points is None else points
         return 10 * float(np.mean([np.linalg.norm(self._land(command(t), 0.0)[:2] - t[:2]) for t in p]))

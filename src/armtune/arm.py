@@ -54,19 +54,20 @@ class Arm:
         return np.stack([r * np.sin(yaw), r * np.cos(yaw), z], -1)
 
     # ---- inverse -------------------------------------------------------
-    def pose(self, p, pitch: float):
-        """Joint angles that reach p at one exact hand pitch, elbow up, ignoring servo limits. None if too far."""
+    def pose(self, p, pitch) -> np.ndarray:
+        """Joint angles that reach p at the given hand pitch or pitches, elbow up. nan where it is too far.
+
+        Servo limits are not checked here.
+        """
         x, y, z = p
-        a = np.radians(pitch)
+        a = np.radians(np.asarray(pitch, float))
         wr = np.hypot(x, y) - self.hand * np.cos(a)
         wz = z - self.shoulder_height - self.hand * np.sin(a)
         c = (wr * wr + wz * wz - self.upper**2 - self.fore**2) / (2 * self.upper * self.fore)
-        if not -1.0 <= c <= 1.0:
-            return None
-        elbow = -np.arccos(c)
+        elbow = -np.arccos(np.where(np.abs(c) <= 1, c, np.nan))
         shoulder = np.arctan2(wz, wr) - np.arctan2(self.fore * np.sin(elbow), self.upper + self.fore * np.cos(elbow))
-        q = np.degrees([np.arctan2(x, y), shoulder, elbow, a - shoulder - elbow])
-        q[1:] = (q[1:] + 180.0) % 360.0 - 180.0
+        q = np.degrees(np.stack([np.full_like(a, np.arctan2(x, y)), shoulder, elbow, a - shoulder - elbow], -1))
+        q[..., 1:] = (q[..., 1:] + 180.0) % 360.0 - 180.0
         return q
 
     def ik(self, p, pitch: float = -90.0, correct=None) -> np.ndarray:
@@ -75,23 +76,24 @@ class Arm:
         correct: optional function applied to the angles before the servo limits are checked,
         so a calibrated command can never ask a servo to go where it cannot.
         """
-        for d in range(0, 181):
-            for t in ((pitch,) if d == 0 else (pitch + d, pitch - d)):
-                if -90.0 <= t <= 45.0:
-                    q = self.pose(p, t)
-                    if q is not None:
-                        q = correct(q) if correct else q
-                        if self.in_limits(q):
-                            return q
+        d = np.arange(0, 181)
+        tries = np.stack([pitch + d, pitch - d], -1).ravel()  # nearest first, level side first
+        q = self.pose(p, tries[(tries >= -90) & (tries <= 45)])
+        q = q[np.isfinite(q).all(-1)]
+        if len(q):
+            q = correct(q) if correct else q
+            ok = self.in_limits(q)
+            if ok.any():
+                return q[ok.argmax()]
         raise Unreachable(f"({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f}) cannot be reached at any hand pitch")
 
     # ---- servos --------------------------------------------------------
     def to_servo(self, q) -> np.ndarray:
         return np.asarray(self.servo_zero) + np.asarray(self.servo_dir) * np.asarray(q, float)
 
-    def in_limits(self, q) -> bool:
+    def in_limits(self, q):
         s = self.to_servo(q)
-        return bool(np.all((s >= -1e-9) & (s <= 180 + 1e-9)))
+        return np.all((s >= -1e-9) & (s <= 180 + 1e-9), axis=-1)
 
     # ---- grid and files ------------------------------------------------
     def target(self, cell: str, lift: float = 0.0) -> np.ndarray:

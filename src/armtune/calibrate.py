@@ -46,7 +46,7 @@ class BayesCalibrator:
 
         def correct(want):
             q = want
-            for _ in range(8):
+            for _ in range(6):
                 q = q + (want - apply_errors(self.arm, q, self.theta))
             return q
 
