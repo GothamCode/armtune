@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "armtune"
+version = "0.1.0"
+description = "Calibrate cheap servo robot arms from a handful of ruler measurements, with Bayesian inference"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22"]
+keywords = ["robot-arm", "calibration", "bayesian-optimization", "inverse-kinematics", "arduino", "servo", "self-driving-lab"]
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib"]
+
+[project.scripts]
+armtune = "armtune.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
